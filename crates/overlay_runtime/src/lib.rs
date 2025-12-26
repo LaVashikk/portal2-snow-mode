@@ -8,6 +8,7 @@
 #![cfg(all(target_os = "windows", target_pointer_width = "32"))]
 
 use std::sync::{Mutex, Once, OnceLock};
+use custom_windows::SharedState;
 use windows::core::PCSTR;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -53,7 +54,7 @@ impl UiManager {
     pub fn new(engine_instance: source_sdk::Engine) -> Self {
         Self {
             windows: custom_windows::regist_windows(),
-            shared_state: custom_windows::SharedState::default(),
+            shared_state: UiManager::load(),
             engine_instance,
             is_focused: false,
             cursor_visible_in_gui: false,
@@ -143,6 +144,44 @@ impl UiManager {
         }
 
         true
+    }
+
+    pub fn save(&self) {
+        let proj_dirs = directories::ProjectDirs::from("com", "snow-plugin", "app")
+            .expect("Could not determine config directory");
+        let cache_dir = proj_dirs.config_dir();
+        std::fs::create_dir_all(cache_dir).ok();
+        let cache = cache_dir.join("config.ron");
+
+        let pretty = ron::ser::PrettyConfig::default();
+        match ron::ser::to_string_pretty(&self.shared_state, pretty) {
+            Ok(content) => {
+                if let Err(e) = std::fs::write(&cache, content) {
+                    log::error!("Failed to write config: {}", e);
+                } else {
+                    log::info!("Config saved to {:?}", cache);
+                }
+            }
+            Err(e) => log::error!("Failed to serialize config: {}", e),
+        }
+    }
+
+    pub fn load() -> SharedState {
+        let proj_dirs = directories::ProjectDirs::from("com", "snow-plugin", "app")
+            .expect("Could not determine config directory");
+        let cache = proj_dirs.config_dir().join("config.ron");
+
+        match std::fs::read_to_string(&cache) {
+            Ok(content) => match ron::from_str::<SharedState>(&content) {
+                Ok(state) => {
+                    log::info!("Config loaded from {:?}", cache);
+                    return state;
+                }
+                Err(e) => log::error!("Failed to parse config: {}", e),
+            },
+            Err(e) => log::error!("Failed to read config file: {}", e),
+        }
+        SharedState::default()
     }
 }
 
@@ -277,4 +316,9 @@ pub fn uninstall_overlay() {
         }
     }
     // EGUI_RENDERER and overlay_runtime will be dropped with DLL, but we detach hooks now.
+    if let Some(mutex) = OVERLAY_RUNTIME.get() {
+        if let Ok(app) = mutex.lock() {
+            app.save();
+        }
+    }
 }

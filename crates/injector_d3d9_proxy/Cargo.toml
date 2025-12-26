@@ -15,3 +15,5 @@ log.workspace = true
 windows.workspace = true
 overlay_runtime.workspace = true
 d3d9_hook_core.workspace = true
+directories.workspace = true
+ron.workspace = true

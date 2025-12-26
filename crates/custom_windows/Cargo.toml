@@ -6,6 +6,8 @@ version.workspace = true
 
 [dependencies]
 egui.workspace = true
+serde.workspace = true
 log.workspace = true
 windows.workspace = true
 source-sdk.workspace = true
+egui-snow = "0.31"
